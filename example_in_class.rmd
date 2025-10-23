@@ -1,0 +1,115 @@
+# Monte-Carlo Methods, Exercise 6, SS 2024
+
+# A1: Stochastic Gradient Descent for a Linear Least Squares Regression
+
+# Data generation
+
+beta_0 = 1
+beta_1 = 2
+sigma = 1
+
+n = 1000
+set.seed(29062021)
+x = rnorm(n)
+y = beta_0 + beta_1 * x + sigma*rnorm(n)
+
+plot(x,y)
+lm1 = lm(y~x)
+summary(lm1)
+
+
+# Log-Likelihood Function and its Gradient
+
+f <- function(b0, b1){0.5*sum((b0 + b1*x - y)^2)/n}	# negative Log-Likelihood (up to a constant)
+grad_f <- function(b0,b1){c(sum(b0+b1*x-y)/n, sum(x*(b0+b1*x-y))/n)} 
+	# grad_f is not needed for SGD, may be used for comparisons with deterministic gradient descent
+
+# Plot of f
+u = (-100:300)/100
+v = (0:400)/100
+
+loglike = matrix(0, nrow = length(u), ncol = length(u))
+# plot using two loops as f is not easily vectorized
+
+for (i in 1:length(u)){
+	for (j in 1:length(u)){
+		loglike[i,j] = f(u[i], v[j])
+	}
+}
+
+lev = c((0:9)/10,1:10)
+image(u,v,loglike, col = hcl.colors(length(lev)-1, "YlOrRd", rev = TRUE), breaks = lev)
+
+# Stochastic Gradient Descent
+
+epoch = 2    		# number of epochs (not required in the exercise)
+
+c= 0.01
+eta = c/(1:epoch)        # learning rate, constant within a period, decreasing over several periods
+
+b0 = rep(0, n*epoch+1)
+b1 = rep(0, n*epoch+1)
+
+for (i in 1:epoch){
+	mix = sample(1:n)
+	for (j in 1:n){
+		b0[(i-1)*n + j + 1] = b0[(i-1)*n + j] - eta[i] * (b0[(i-1)*n + j] + b1[(i-1)*n + j]*x[mix[j]] - y[mix[j]])
+		b1[(i-1)*n + j + 1] = b1[(i-1)*n + j] - eta[i] * x[mix[j]]* (b0[(i-1)*n + j] + b1[(i-1)*n + j]*x[mix[j]] - y[mix[j]])
+	}
+}
+lines(b0,b1)
+
+plot(b0, type = "l", ylim = c(0,3))
+lines(b1, col = "red")
+
+# How to smooth the result: 
+# Method 1: Calculate averages over b0, b1. 
+# 		Easiest might be to consider the first epoch as a sort of "burn-in", run a second epoch 
+#		and then take averages
+# Method 2: Use mini-batches to smooth the gradients in one step
+
+###########################################################
+
+# A2: Robbins-Monro Algorithm for optimization
+
+# Example Problem: independent random variables X1, X2, X3 where Xi ~ Gamma(2, 2/i) 
+#				(i.e. E[Xi] = i)
+# 			 target function z(theta) = E[max(theta X1 + X2, (1-theta) X3)] 
+#			 we want to minimize z, i.e find theta^* such that z(theta^*) = min 
+
+# 			 For N(theta, x1, x2, x3) = max(theta x1 + x2, (1-theta)x3), 
+# 			 we have z(theta) = E[N(theta)] and N'(theta) = {x1, if theta x1 + x2 >= (1-theta)x3
+# 										   	{-x3 else
+# 			 Thus we can use the Robbins-Monro algorithm to find zeros of z'(theta) = E[N'(theta)]  
+
+theta0 = 0		# Starting value
+n = 10000		# ... or even bigger values: Number of steps
+theta = rep(0, times = n+1)
+theta[1] <- theta0
+delta = 0.8			# Test alternative values: 
+				# 	delta = 0.4 does not satisfy sum (a_n^2) < infty)
+				#     delta = 0.6 or 0.8 work in theory
+				# delta = 1.2 does not satisfy sum (a_n) = infty)
+a = 0.1
+eps = a * (1:n)^(-delta)
+
+set.seed(220621)
+for (i in 1:n){
+		x <- c(rgamma(1,shape = 2, rate = 2), rgamma(1,shape = 2, rate = 1), rgamma(1,shape = 2, rate = 2/3))
+		if (theta[i]*x[1] + x[2] >= (1-theta[i])*x[3]) g <- x[1] else g <- -x[3]
+		theta[i+1] <- theta[i] - eps[i] * g
+}
+
+plot(theta, type = "l", col = "blue", ylim = c(0,1))
+
+# Ruppert-Polyak Averaging
+thetaRP <- cumsum(theta)/(1:(n+1))
+lines(thetaRP, col = "red")
+thetaRP[n+1]		# theoretical optimum: theta^* = 0.625
+
+
+# This example is taken from a script of the Imperial College, London. This referred to the orginial source
+# Asmussen, Glynn (2007): Stochastic Simulation - Algorithms and Analysis, Section VIII 5a
+# In the script, optimization was improved by using mini batches of size m=10 to 
+# stabilize the estimation of z'(theta)  
+# In this exercise, we used Ruppert-Polyak Averaging instead.

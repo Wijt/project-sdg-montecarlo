@@ -1,0 +1,93 @@
+---
+title: "SGD Monte Carlo Project"
+author: "Furkan Kaya"
+date: "2024-07-01"
+output: pdf_document
+---
+
+# Step 0: Setup
+```{r}
+install.packages("ggplot2")
+library(ggplot2)
+```
+
+# Step 1: Likelihood function
+```{r}
+likelihood <- function(alpha, beta, data) {
+  prod(data^(alpha - 1) * exp(-beta * data) * beta^alpha / gamma(alpha))
+}
+```
+
+# Step 2: Negative log-likelihood function
+```{r}
+neg_log_likelihood <- function(alpha, beta, data) {
+  n <- length(data)
+  term1 <- -n * alpha * log(beta)
+  term2 <- -(alpha - 1) * sum(log(data))
+  term3 <- beta * sum(data)
+  term4 <- n * lgamma(alpha)
+  return(term1 + term2 + term3 + term4)
+}
+```
+# Step 3: Gradient of the negative log-likelihood function
+```{r}
+grad_neg_log_likelihood <- function(alpha, beta, data) {
+  n <- length(data)
+  grad_alpha <- -n * log(beta) - sum(log(data)) + n * digamma(alpha)
+  grad_beta <- -n * alpha / beta + sum(data)
+  return(c(grad_alpha, grad_beta))
+}
+```
+# Step 4: Stochastic Gradient Descent function
+```{r}
+sgd <- function(data, alpha0, beta0, learning_rate = 0.01, max_iter = 1000, batch_size = 10) {
+  alpha <- alpha0
+  beta <- beta0
+  n <- length(data)
+  
+  history <- data.frame(iteration = integer(max_iter), alpha = numeric(max_iter), beta = numeric(max_iter))
+  
+  for (i in 1:max_iter) {
+    # Randomly select a mini-batch of data
+    batch_indices <- sample(1:n, size = batch_size, replace = TRUE)
+    batch_data <- data[batch_indices]
+    
+    # Compute the gradient using the mini-batch
+    grad <- grad_neg_log_likelihood(alpha, beta, batch_data)
+    
+    # Update parameters
+    alpha <- alpha - learning_rate * grad[1]
+    beta <- beta - learning_rate * grad[2]
+    
+    # Store the parameters
+    history[i, ] <- c(i, alpha, beta)
+  }
+  
+  return(list(params = c(alpha, beta), history = history))
+}
+```
+# Initial values
+```{r}
+alpha0 <- 1  # Example starting value for alpha
+beta0 <- 1   # Example starting value for beta
+```
+# Run SGD
+```{r}
+set.seed(01072024)  # For reproducibility
+sample_data <- rgamma(10000, shape = 3.5, rate = 5.3)
+result <- sgd(sample_data, alpha0, beta0, 0.001, 100000)
+
+```
+# Final estimated parameters
+```{r}
+print(result$params)
+```
+
+# Plot the course of the optimization
+```{r}
+ggplot(result$history, aes(x = iteration)) +
+  geom_line(aes(y = alpha, color = "alpha")) +
+  geom_line(aes(y = beta, color = "beta")) +
+  labs(title = "Course of the Optimization", y = "Parameter Value", color = "Parameter") +
+  theme_minimal()
+```
